@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 DEMO_HTML: str = """<!DOCTYPE html>
 <html lang="en">
 <head>
