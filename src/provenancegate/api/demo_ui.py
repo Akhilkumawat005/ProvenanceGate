@@ -4,6 +4,7 @@ DEMO_HTML: str = """<!DOCTYPE html>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ProvenanceGate — Live Security &amp; IFC Demo</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' fill='none'%3E%3Cpath d='M32 4L54 13V30C54 45.2 44.6 56.6 32 60C19.4 56.6 10 45.2 10 30V13L32 4Z' fill='%230f172a' stroke='%2310b981' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M22 24H42M22 32H42M22 40H34' stroke='%2338bdf8' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='40' cy='40' r='3.5' fill='%2310b981'/%3E%3C/svg%3E" />
   <style>
     :root {
       --bg: #0b1020;
@@ -184,7 +185,20 @@ DEMO_HTML: str = """<!DOCTYPE html>
   <div class="wrap">
     <header>
       <div>
-        <h1>ProvenanceGate</h1>
+        <div style="display:flex;align-items:center;gap:12px;">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="36" height="36" fill="none" aria-label="ProvenanceGate logo">
+    <defs>
+      <linearGradient id="pg-grad" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#38bdf8"/>
+        <stop offset="100%" stop-color="#10b981"/>
+      </linearGradient>
+    </defs>
+    <path d="M32 4L54 13V30C54 45.2 44.6 56.6 32 60C19.4 56.6 10 45.2 10 30V13L32 4Z" fill="#0f172a" stroke="url(#pg-grad)" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M22 24H42M22 32H42M22 40H34" stroke="url(#pg-grad)" stroke-width="3.5" stroke-linecap="round"/>
+    <circle cx="40" cy="40" r="3.5" fill="#10b981"/>
+  </svg>
+  <h1>ProvenanceGate</h1>
+</div>
         <div class="subtitle">
           Three-Layer Authorization for Enterprise AI Agents:
           PostgreSQL RLS + AWS Cedar IFC + SHA-256 Audit Chain
