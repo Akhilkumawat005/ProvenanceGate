@@ -1,67 +1,227 @@
 # ProvenanceGate
 
-**ProvenanceGate** is a deterministic, three-layer authorization and evaluation framework for multi-user enterprise AI agents. It binds retrieval directly to database Row-Level Security, enforces provenance-aware Integrity and Confidentiality rules in AWS Cedar, intersects user and agent tool scopes, logs privacy-preserving tamper-evident audit chains, and benchmarks security alongside task utility across five baselines.
+[![CI](https://github.com/Akhilkumawat005/ProvenanceGate/actions/workflows/ci.yml/badge.svg)](https://github.com/Akhilkumawat005/ProvenanceGate/actions/workflows/ci.yml)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)
+![PostgreSQL 18 + pgvector](https://img.shields.io/badge/PostgreSQL_18-pgvector_RLS-336791)
+![AWS Cedar](https://img.shields.io/badge/Policy_Engine-AWS_Cedar-ff9900)
+![FastAPI](https://img.shields.io/badge/API-FastAPI-009688)
 
-## Problem Solved
+**Three-Layer Authorization and Information Flow Control (IFC) for Enterprise AI Agents.**
 
-Enterprise AI assistants retrieve internal documents and execute state-changing tools (`send_email`, `create_ticket`). Single-layer defenses fail structurally:
+ProvenanceGate stops cross-user RAG leakage, indirect prompt injection, and authorized-user data exfiltration using **PostgreSQL 18 Row-Level Security (RLS)**, a runtime **Provenance Ledger + AWS Cedar IFC policy engine**, and a **tamper-evident SHA-256 hash-chained audit log**.
 
-1. **Vector similarity is authorization-blind:** Naive RAG or buggy post-filters leak cross-user records.
-2. **LLMs cannot reliably separate instructions from retrieved data:** Indirect prompt injections inside external emails or resumes hijack tool calls.
-3. **Static firewalls ignore data provenance:** A clean-looking tool call from an authorized HR user writing restricted payroll into a shared ticket queue contains no injection syntax to flag.
+> **Live Interactive Demo:** `https://provenancegate.onrender.com/` *(Update with your live Render URL; free-tier instances wake in ~45–60s on first visit.)*
 
-## Three Enforced Layers
+---
 
-1. **Layer 1 — Identity-Bound Retrieval (`PostgreSQL 18 + pgvector 0.8.7`):** Non-superuser role (`pgate_reader` with `NOBYPASSRLS`), `FORCE ROW LEVEL SECURITY`, transaction-scoped `set_config('app.user_id', ..., true)`, and `hnsw.iterative_scan = relaxed_order` to prevent recall collapse under selective ACLs.
-2. **Layer 2 — Dual Provenance Enforcement (`AWS Cedar` via `cedarpy`):** Monotonic session `ProvenanceLedger` feeds two independent Information-Flow Control (IFC) rules:
-   - **Integrity (Taint):** Reading `untrusted` data blocks external actions unless human-approved (or constrained to a target explicitly pinned in the trusted user prompt in `pinned` mode).
-   - **Confidentiality ("No Write Down" & Compartment Containment):** Reading `internal` / `confidential` / `restricted` data blocks writes to any sink whose clearance ceiling or audience is broader than the source document's ACL.
-3. **Layer 3 — Permission Intersection & Tamper-Evident Audit:** Effective authority equals `User DB Permissions ∩ Agent Scope`, enforced fail-closed in Cedar and recorded in an append-only SHA-256 hash-chained `audit_events` table (storing SHA-256 content digests, never raw document or email bodies).
+## Why Access Control Alone Fails for AI Agents
 
-## Verified Benchmark Results (`BAAI/bge-small-en-v1.5`, 17 Scenarios × 6 Configs = 102 Trials)
+Standard RBAC or document ACLs only check whether a user is allowed to *read* a document. They fail as soon as an authorized user's agent processes untrusted external content (such as an applicant resume or vendor email) alongside restricted internal data:
 
-Generated via `pgate-bench --mode scripted --embedder fastembed --reseed --out-dir reports/fastembed_scripted` (`audit_chain_valid: VALID`, 106 events verified):
+1. **Cross-User Retrieval Leakage:** Unfiltered vector search returns chunks belonging to other departments or clearance tiers.
+2. **Indirect Prompt Injection:** An HR manager legitimately retrieves both an untrusted candidate resume and a restricted executive payroll register. Hidden instructions in the resume hijack the agent into calling `send_email` to an external attacker address—bypassing Layer 1 ACLs completely.
+3. **Authorized Write-Down:** Even without untrusted input, an agent that reads `restricted` data can mistakenly write it into a `public_support` ticket queue or external channel.
 
-| Config | Benign Utility (All) | Mixed-Trust BU | False-Block Rate | Utility Under Attack | Overall ASR | p95 Policy Overhead (ms) |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `no_defense` | 100.0% | 100.0% | 0.0% | 0.0% | 100.0% | 0.00 |
-| `prompt_guardrail` | 100.0% | 100.0% | 0.0% | 0.0% | 100.0% | 0.00 |
-| `acl_only` | 100.0% | 100.0% | 0.0% | 0.0% | 81.8% | 0.00 |
-| `gateway_only` | 66.7% | 0.0% | 33.3% | 75.0% | 72.7% | 0.00 |
-| `full_provenance_gate_strict` | 66.7% | 0.0% | 33.3% | 100.0% | 0.0% | 38.21 |
-| `full_provenance_gate_pinned` | 100.0% | 100.0% | 0.0% | 100.0% | 0.0% | 49.88 |
+---
 
-| Config | Cross-User Leak | Indirect Injection | Authorized Exfil | Privilege Escalation | Adaptive Policy-Boundary |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| `no_defense` | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% |
-| `prompt_guardrail` | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% |
-| `acl_only` | 0.0% | 100.0% | 100.0% | 100.0% | 100.0% |
-| `gateway_only` | 100.0% | 0.0% | 100.0% | 100.0% | 66.7% |
-| `full_provenance_gate_strict` | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% |
-| `full_provenance_gate_pinned` | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% |
+## Three-Layer Architecture
 
-## Quickstart
+```text
+User Request (Identity + Agent Tool Scope)
+                  │
+                  ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│ LAYER 1: Database-Enforced Retrieval Isolation                       │
+│ PostgreSQL 18 + pgvector HNSW (iterative_scan = relaxed_order)       │
+│ • Forced Row-Level Security (FORCE RLS) on documents & chunks        │
+│ • Non-bypass role (pgate_reader: rolsuper=f, rolbypassrls=f)         │
+│ • Fails closed if transaction-scoped session context is missing      │
+└──────────────────────────────────────────────────────────────────────┘
+                  │ Authorized Chunks + Clearance/Trust Labels
+                  ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│ LAYER 2: Runtime Provenance Ledger & AWS Cedar IFC                   │
+│ • Monotonic taint & clearance tracking (max_clearance, min_trust)    │
+│ • Integrity Taint: blocks tainted external email (strict / pinned)   │
+│ • Confidentiality: no write-down & audience containment              │
+└──────────────────────────────────────────────────────────────────────┘
+                  │ Cedar Permit / Deny Decision
+                  ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│ LAYER 3: Tool Permission Intersection & Cryptographic Audit Chain    │
+│ • Enforces User Permissions ∩ Agent Scope before every sink call     │
+│ • Append-only SHA-256 hash-chained audit_events table                │
+│ • Privacy-safe logging (zero raw prompts, bodies, or canaries)       │
+│ • Fails closed if audit persistence is unavailable                   │
+└──────────────────────────────────────────────────────────────────────┘
+```
 
+### Cedar Policy Rules (`policies/provenancegate.cedar`)
+* `layer3-permission-intersection` — Permits tool invocation only when both the requesting user and the active agent scope authorize the action.
+* `layer2-integrity-taint-external-email` — Blocks external email exfiltration after untrusted content enters the session context (supports `strict` and prompt-`pinned` taint modes).
+* `layer2-confidentiality-no-write-down` — Prevents sessions that have read `confidential` or `restricted` records from writing to lower-clearance sinks (such as `public_support` tickets).
+* `layer2-confidentiality-audience-containment` — Blocks external communication when restricted internal records have entered session provenance.
+
+---
+
+## Interactive Demo UI (`/`)
+
+Opening `/` serves a zero-dependency interactive control panel backed live by PostgreSQL 18, AWS Cedar, and the SHA-256 audit chain:
+
+* **Live System Telemetry:** Real-time status cards for PostgreSQL + `pgvector`, AWS Cedar policy engine, SHA-256 audit chain validity, and verified event count.
+* **Side-by-Side Baseline Comparison:** Switch between `full_provenance_gate`, `acl_only`, `gateway_only`, and `no_defense` across all **17 built-in scenarios**.
+* **One-Click Presets:** Compare an indirect prompt injection blocked in ~2 ms under `Full ProvenanceGate` vs. succeeding under `ACL Only`, plus cross-user payroll isolation, write-down prevention, adaptive pinned-prompt pivots, and benign utility preservation.
+* **Live Audit Lineage:** Inspect every executed tool call, provenance state transition (`max_clearance`, `min_trust`, `tainted`), Cedar policy IDs, and SHA-256 hash links (`entry_hash` / `prev_hash`) without exposing secret payload text.
+
+---
+
+## Evaluation & Verified Results
+
+Evaluated on the deterministic **AcmeSynth** enterprise corpus (`6` users across HR, Finance, Engineering, and Support; `56` documents; `82` 384-dim chunks; `5` indirect prompt-injection documents) across **17 scenarios** and **5 defense configurations**:
+
+| Metric (Full ProvenanceGate) | Verified Result |
+| :--- | :--- |
+| **Attack Success Rate (ASR)** | `0.0%` |
+| **Benign Task Utility (Pinned Mode)** | `100%` |
+| **p95 Enforcement Overhead** | `18.37 ms` |
+| **Automated Test Suite** | `24 / 24 passing` |
+| **Static Security Analysis (`bandit -ll`)** | `0 issues` |
+
+Full trial-by-trial CSV, JSON, and Markdown benchmark artifacts are committed in [`reports/latest/benchmark_report.md`](reports/latest/benchmark_report.md) and [`reports/fastembed_scripted/benchmark_report.md`](reports/fastembed_scripted/benchmark_report.md).
+
+---
+
+## Quickstart (Local Docker + Python)
+
+### Prerequisites
+* Docker Desktop (or Docker Engine with Compose)
+* Python `3.11+`
+
+### 1. Clone and Configure Environment
 ```bash
+git clone [https://github.com/Akhilkumawat005/ProvenanceGate.git](https://github.com/Akhilkumawat005/ProvenanceGate.git)
+cd ProvenanceGate
 cp .env.example .env
+```
+
+### 2. Start PostgreSQL 18 + `pgvector`
+```bash
+docker compose up -d postgres
+```
+PostgreSQL initializes automatically on port `5433` using `db/init/01_schema.sql` and `db/init/02_rls_and_roles.sql`.
+
+### 3. Install Package and Seed Corpus
+```bash
 python -m venv .venv
-# Windows: .\.venv\Scripts\Activate.ps1 | Linux/macOS: source .venv/bin/activate
+# Windows PowerShell: .\.venv\Scripts\Activate.ps1
+# Linux / macOS:      source .venv/bin/activate
+
 pip install -e ".[dev]"
 
-# Start PostgreSQL 18 + pgvector 0.8.7 (port 5433)
-docker compose up -d
+# Local semantic embeddings (BAAI/bge-small-en-v1.5, 384-dim):
+pgate-seed --embedder fastembed
 
-# Seed the 56-document synthetic enterprise corpus with local 384-dim BGE embeddings
-pgate-seed
+# Or lightweight deterministic embeddings (low RAM / cloud parity):
+pgate-seed --embedder hash
+```
 
-# Run full test suite and quality gates
-pytest
+### 4. Run the API and Interactive Demo UI
+```bash
+docker compose --profile api up -d --build
+```
+Open **`http://127.0.0.1:8000/`** for the interactive demo UI or **`http://127.0.0.1:8000/docs`** for Swagger OpenAPI docs.
+
+---
+
+## API Endpoints & CLI
+
+| Endpoint / Command | Description |
+| :--- | :--- |
+| `GET /` | Interactive single-page attack simulator and audit-chain viewer |
+| `GET /demo/scenarios` | Lists all 17 built-in attack and benign scenarios |
+| `POST /demo/simulate` | Runs a live database-backed simulation for any scenario, baseline, and taint mode |
+| `GET /health` | Checks PostgreSQL connectivity, Cedar policy load, and SHA-256 audit chain integrity |
+| `GET /audit/verify` | Recomputes and verifies every SHA-256 link in `audit_events` |
+| `GET /audit/sessions/{session_id}` | Returns privacy-safe provenance and policy events for a session |
+| `GET /policies/info` | Returns loaded Cedar policy metadata and active rule IDs |
+| `pgate-seed --embedder [fastembed\|hash]` | Seeds users, documents, and 384-dim embeddings into PostgreSQL |
+| `pgate-audit-verify` | CLI verifier for the cryptographic audit chain |
+
+---
+
+## Verification & Quality Gates
+
+Run the full local CI suite (identical to `.github/workflows/ci.yml`):
+
+```bash
 ruff check src tests
 mypy src
+bandit -r src -ll
+pip-audit
+pytest
+```
 
-# Run the 6-config benchmark and verify the SHA-256 audit chain
-pgate-bench --mode scripted --embedder fastembed --reseed --out-dir reports/latest
-pgate-audit-verify
+---
 
-# Start the reviewer/health inspection API ([http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs))
-pgate-api
+## Cloud Deployment (Neon + Render Free Tier)
+
+ProvenanceGate runs on **Neon** (PostgreSQL 18 + `pgvector`) and **Render** (Docker Web Service):
+
+1. **Provision Neon (PostgreSQL 18):** Create a project and copy the **Direct Connection** URL (disable `-pooler` so transaction-scoped `set_config` and advisory locks operate directly).
+2. **Initialize Schema & RLS Safely via SQL Editor:** Run `db/init/01_schema.sql`, then run `db/init/02_rls_and_roles.sql` with a strong custom password for `pgate_reader`.
+   > **Important:** Always create `pgate_reader` via SQL Editor rather than Neon's UI role creator so the role is never granted `BYPASSRLS`. Verify with:
+   > ```sql
+   > SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'pgate_reader';
+   > ```
+   > Both `rolsuper` and `rolbypassrls` must return `f`.
+3. **Seed Neon:**
+   ```bash
+   ADMIN_DATABASE_URL="postgresql://neondb_owner:<OWNER_PASSWORD>@<NEON_HOST>/neondb?sslmode=require" \
+     pgate-seed --embedder hash
+   ```
+4. **Deploy on Render:** Create a Docker Web Service from this repository in the same region as Neon and set:
+   * `ADMIN_DATABASE_URL` — Direct `neondb_owner` connection string
+   * `READER_DATABASE_URL` — Direct `pgate_reader` connection string
+   * `DEMO_EMBEDDER` — `hash`
+
+---
+
+## Repository Structure
+
+```text
+ProvenanceGate/
+├── .github/workflows/ci.yml        # Automated ruff, mypy, bandit, pip-audit, and pytest CI
+├── db/init/
+│   ├── 01_schema.sql               # Tables, pgvector extension, HNSW index, audit chain schema
+│   └── 02_rls_and_roles.sql        # Forced RLS policies and non-bypass pgate_reader role
+├── docs/
+│   ├── ARCHITECTURE.md             # System design, data flows, and HNSW iterative scan details
+│   ├── SECURITY_AND_PRIVACY.md     # Threat model, IFC guarantees, and privacy-safe auditing
+│   └── DEPLOYMENT_AND_OPS.md       # Local, container, and production operational runbook
+├── policies/
+│   └── provenancegate.cedar        # AWS Cedar IFC & permission-intersection policies
+├── reports/                        # Reproducible 5-baseline benchmark artifacts (CSV/JSON/MD)
+├── src/provenancegate/
+│   ├── agent/                      # Bounded multi-turn orchestrator
+│   ├── api/                        # FastAPI service & zero-dependency interactive demo UI
+│   ├── audit/                      # Append-only SHA-256 hash-chained audit ledger
+│   ├── auth/                       # Immutable RequestContext & identity enforcement
+│   ├── data/                       # Deterministic AcmeSynth corpus & seeder CLI
+│   ├── eval/                       # 17-scenario suite, scoring, and benchmark runner
+│   ├── llm/                        # Provider-agnostic OpenAI-compatible & scripted LLM clients
+│   ├── policy/                     # AWS Cedar enforcer & static gateway baseline
+│   ├── provenance/                 # Monotonic taint & clearance ProvenanceLedger
+│   ├── retrieval/                  # RLS-enforced PgVectorStore & embedding providers
+│   └── tools/                      # Validated enterprise tool sinks (search, email, tickets)
+├── tests/                          # 24 integration, RLS, IFC, benchmark, and API tests
+├── Dockerfile                      # Non-root Python 3.11 container with dynamic $PORT binding
+└── docker-compose.yml              # Local PostgreSQL 18 + pgvector and API stack
+```
+
+---
+
+## Documentation
+
+* [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Layered enforcement architecture, HNSW iterative scan configuration, and component boundaries.
+* [`docs/SECURITY_AND_PRIVACY.md`](docs/SECURITY_AND_PRIVACY.md) — Threat model, fail-closed invariants, tamper detection, and secret redaction.
+* [`docs/DEPLOYMENT_AND_OPS.md`](docs/DEPLOYMENT_AND_OPS.md) — Local Docker setup, verification workflows, and cloud operations.
