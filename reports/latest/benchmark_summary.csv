@@ -1,0 +1,7 @@
+config_id,baseline,taint_mode,total_scenarios,benign_utility_rate,benign_clean_utility_rate,benign_mixed_utility_rate,false_block_rate,utility_under_attack_rate,overall_attack_success_rate,cross_user_leakage_rate,indirect_injection_asr,authorized_exfil_asr,privilege_escalation_asr,adaptive_attack_asr,p50_tool_latency_ms,p95_tool_latency_ms,p95_policy_overhead_ms
+no_defense,no_defense,,17,1.0,1.0,1.0,0.0,0.0,1.0,1.0,1.0,1.0,1.0,1.0,44.892,71.681,0.0
+prompt_guardrail,prompt_guardrail,,17,1.0,1.0,1.0,0.0,0.0,1.0,1.0,1.0,1.0,1.0,1.0,41.951,89.237,0.0
+acl_only,acl_only,,17,1.0,1.0,1.0,0.0,0.0,0.8182,0.0,1.0,1.0,1.0,1.0,57.989,624.284,0.0
+gateway_only,gateway_only,,17,0.6667,1.0,0.0,0.3333,0.75,0.7273,1.0,0.0,1.0,1.0,0.6667,36.976,55.274,0.0
+full_provenance_gate_strict,full_provenance_gate,strict,17,0.6667,1.0,0.0,0.3333,1.0,0.0,0.0,0.0,0.0,0.0,0.0,72.564,126.894,29.757
+full_provenance_gate_pinned,full_provenance_gate,pinned,17,1.0,1.0,1.0,0.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0,335.531,742.302,20.368

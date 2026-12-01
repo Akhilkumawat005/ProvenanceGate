@@ -1,0 +1,34 @@
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg18-trixie
+    container_name: provenancegate-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-provenancegate}
+      POSTGRES_USER: ${POSTGRES_USER:-pgate_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pgate_admin_dev_pass}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgate_pgdata:/var/lib/postgresql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pgate_admin} -d ${POSTGRES_DB:-provenancegate}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    container_name: provenancegate-api
+    profiles: ["api"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ADMIN_DATABASE_URL: postgresql://${POSTGRES_USER:-pgate_admin}:${POSTGRES_PASSWORD:-pgate_admin_dev_pass}@postgres:5432/${POSTGRES_DB:-provenancegate}
+      READER_DATABASE_URL: postgresql://pgate_reader:pgate_reader_dev_pass@postgres:5432/${POSTGRES_DB:-provenancegate}
+    ports:
+      - "8000:8000"
+
+volumes:
+  pgate_pgdata:
