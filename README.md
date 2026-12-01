@@ -10,7 +10,7 @@
 
 ProvenanceGate stops cross-user RAG leakage, indirect prompt injection, and authorized-user data exfiltration using **PostgreSQL 18 Row-Level Security (RLS)**, a runtime **Provenance Ledger + AWS Cedar IFC policy engine**, and a **tamper-evident SHA-256 hash-chained audit log**.
 
-> **Live Interactive Demo:** `https://provenancegate.onrender.com/` *(Update with your live Render URL; free-tier instances wake in ~45–60s on first visit.)*
+> **Live Interactive Demo:** https://provenancegate.onrender.com/
 
 ---
 
